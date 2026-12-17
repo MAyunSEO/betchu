@@ -1,6 +1,6 @@
 """AI 이상 탐지: scikit-learn IsolationForest (비지도 학습).
 
-⚠️ 학습·검증 데이터는 모두 시연용 '가상 판매처' 500곳입니다. 실제 판매처나 실제 원산지 위반 자료가
+주의: 학습·검증 데이터는 모두 시연용 '가상 판매처' 500곳입니다. 실제 판매처나 실제 원산지 위반 자료가
 아니며, 여기서 나오는 이상치는 '점검해 볼 만한 판매처'라는 뜻이지 위반 확정이 아닙니다.
 
 흐름
@@ -12,7 +12,8 @@
    - 판매량 포함 모델: 공급 대비 판매율 · 수확 전 판매 일수 · 시세 대비 가격 (판매량이 확보된 곳)
    - 판매량 미확보 모델: 수확 전 판매 일수 · 시세 대비 가격 (판매량이 없는 곳)
    판매처마다 자료가 있는 쪽 모델로 추론합니다. 없는 판매량을 지어내 채우지 않기 위해서예요.
-4. 테스트 데이터에서만 Precision · Recall · F1 · 혼동행렬을 계산합니다 (가상 시나리오 검증).
+4. 테스트 데이터에서만 Precision · Recall · F1 · Accuracy · 혼동행렬을 계산합니다 (가상 시나리오 검증).
+   모델별(판매량 포함 / 미확보) 성능도 따로 계산합니다.
 """
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -21,7 +22,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from sklearn.ensemble import IsolationForest
-from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score, precision_score, recall_score
 from sklearn.model_selection import train_test_split
 
 from guard_data import AS_OF, MARKET_PRICE, MAX_BOX_PER_HA, SELLERS, grade_of, mismatches
@@ -44,8 +45,10 @@ MODEL_KO = {'full': '판매량 포함 모델', 'nosales': '판매량 미확보 �
 
 # 가상 판매처 패턴: (이름, 개수, 정답 이상 여부). 정답은 검증에만 쓰고 모델 입력에는 넣지 않습니다.
 PATTERNS = [
-    ('정상 판매', 360, 0),
-    ('정상 외부 매입', 80, 0),
+    ('정상 판매', 300, 0),
+    ('정상 외부 매입', 60, 0),       # 다른 농가 배추를 사 와서 판매량이 밭 상한보다 큼 (매입 확인됨)
+    ('대량 판매', 40, 0),            # 큰 농가·법인: 물량은 많지만 밭 면적에 맞음
+    ('할인 판매', 40, 0),            # 끝물·대량 구매 할인: 시세보다 조금 쌈
     ('초과 판매', 20, 1),
     ('수확 시기 불일치', 15, 1),
     ('저가 판매', 15, 1),
@@ -101,6 +104,8 @@ def make_virtual_sellers(seed: int = SEED) -> pd.DataFrame:
     for pattern, count, label in PATTERNS:
         for _ in range(count):
             ha = round(float(rng.uniform(0.15, 3.0)), 2)
+            if pattern == '대량 판매':
+                ha = round(float(rng.uniform(3.0, 10.0)), 2)
             cap = ha * MAX_BOX_PER_HA
             ext = 0.0
             harvest = date(2026, 11, 1) + timedelta(days=int(rng.integers(0, 20)))
@@ -114,6 +119,11 @@ def make_virtual_sellers(seed: int = SEED) -> pd.DataFrame:
                 price_ratio = float(rng.uniform(0.82, 0.92))
             if pattern == '정상 외부 매입':
                 ext = cap * float(rng.uniform(0.6, 3.0))             # 매입이 많아 판매량도 큼 (정상)
+                sell_rate = float(rng.uniform(0.5, 0.95))
+            elif pattern == '대량 판매':
+                sell_rate = float(rng.uniform(0.7, 1.1))
+            elif pattern == '할인 판매':
+                price_ratio = float(rng.uniform(0.75, 0.9))
             elif pattern == '초과 판매':
                 sell_rate = float(rng.uniform(1.25, 3.5))
             elif pattern == '수확 시기 불일치':
@@ -143,6 +153,8 @@ class AIBundle:
     cm: np.ndarray
     model_metrics: pd.DataFrame
     by_pattern: pd.DataFrame
+    model_cm: dict             # {'full': 혼동행렬, 'nosales': 혼동행렬}
+    checks: dict               # 데이터 누수 점검 결과
 
 
 def _fit(X: pd.DataFrame) -> IsolationForest:
@@ -159,9 +171,12 @@ def _to_score(dec: np.ndarray) -> np.ndarray:
 
 
 def _scores(y_true: pd.Series, y_pred: pd.Series) -> dict:
+    """실제 예측값(predict = −1 → 1)과 정답 라벨로 계산. 이상(1)을 양성으로 봅니다."""
+    y_true, y_pred = np.asarray(y_true, dtype=int), np.asarray(y_pred, dtype=int)
     return dict(precision=precision_score(y_true, y_pred, zero_division=0),
                 recall=recall_score(y_true, y_pred, zero_division=0),
-                f1=f1_score(y_true, y_pred, zero_division=0))
+                f1=f1_score(y_true, y_pred, zero_division=0),
+                accuracy=accuracy_score(y_true, y_pred))
 
 
 @st.cache_resource(show_spinner='AI 모델 학습 중…')
@@ -195,8 +210,18 @@ def get_bundle() -> AIBundle:
     metrics = _scores(y_true, y_pred) | dict(n_train=int(is_train.sum()), n_test=len(test))
     model_metrics = pd.DataFrame([
         dict(모델=MODEL_KO[k], 테스트_수=int((test['model'] == k).sum()),
+             정답_이상=int(test.loc[test['model'] == k, 'is_anomaly'].sum()),
              **_scores(test.loc[test['model'] == k, 'is_anomaly'], test.loc[test['model'] == k, 'ai_anomaly']))
         for k in models])
+    model_cm = {k: confusion_matrix(test.loc[test['model'] == k, 'is_anomaly'].astype(int),
+                                    test.loc[test['model'] == k, 'ai_anomaly'].astype(int), labels=[0, 1])
+                for k in models}
+    # 데이터 누수 점검: 학습·테스트가 겹치지 않는지, 정답·패턴이 모델 입력에 없는지 실제 모델에서 확인
+    used = {k: list(mdl.feature_names_in_) for k, mdl in models.items()}
+    checks = dict(overlap=len(set(train_idx) & set(test_idx)),
+                  features=used,
+                  label_in_features=any(c in ('is_anomaly', 'pattern') for cols_ in used.values() for c in cols_),
+                  n_train_full=int((is_train & known).sum()), n_train_nosales=int(is_train.sum()))
     by_pattern = (test.assign(확보=test['model'] == 'full')
                   .groupby('pattern', sort=False)
                   .apply(lambda g: pd.Series({
@@ -208,7 +233,7 @@ def get_bundle() -> AIBundle:
                   .reindex([p for p, _, _ in PATTERNS]).reset_index())
     by_pattern['정답'] = by_pattern['pattern'].map({p: '이상' if l else '정상' for p, _, l in PATTERNS})
     return AIBundle(models, data, X.loc[is_train].median(), metrics,
-                    confusion_matrix(y_true, y_pred, labels=[0, 1]), model_metrics, by_pattern)
+                    confusion_matrix(y_true, y_pred, labels=[0, 1]), model_metrics, by_pattern, model_cm, checks)
 
 
 def assess(b: AIBundle, s: dict) -> dict:
@@ -244,7 +269,29 @@ def priority_of(grade: str, ai_score: float) -> float:
 
 
 def seller_table(b: AIBundle, override: dict | None = None) -> pd.DataFrame:
-    """대시보드용: 판매처마다 규칙 판정과 AI 판정을 나란히. override로 한 곳의 값을 바꿔 다시 계산."""
+    """대시보드용: 판매처마다 규칙 판정과 AI 판정을 나란히. override로 한 곳의 값을 바꿔 다시 계산.
+
+    override가 없으면 서버에서 한 번 계산한 표를 복사해 돌려줍니다 (입력을 바꿀 때마다 13곳을 다시
+    추론하지 않도록). 원본 판매처 자료(SELLERS)는 바꾸지 않습니다.
+    """
+    if override is None:
+        return _base_table(b).copy()
+    return _build_table(b, override)
+
+
+def rank_if(b: AIBundle, s: dict, priority: float) -> tuple[int, int]:
+    """판매처 s의 우선순위 점수가 priority일 때 목록에서 몇 위인지 (목록에 없는 시연용 판매처도 가능)."""
+    others = _base_table(b)
+    others = others[others['id'] != s.get('id')]
+    return int((others['우선순위점수'] > priority).sum()) + 1, len(others) + 1
+
+
+@st.cache_data(show_spinner=False)
+def _base_table(_b: AIBundle) -> pd.DataFrame:
+    return _build_table(_b, None)
+
+
+def _build_table(b: AIBundle, override: dict | None) -> pd.DataFrame:
     rows = []
     for s in SELLERS:
         s = override if override and override['id'] == s['id'] else s

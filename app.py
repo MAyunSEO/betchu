@@ -24,7 +24,7 @@ staff_pages = [
             help='발송 규칙, 문장 미리보기, 오늘 발송 기록'),
     st.Page('app_pages/parcels.py', title='필지·농가', icon=':material/map:',
             help='판매처가 재배지로 적은 필지와 밭 주인 답장'),
-    st.Page('app_pages/ai_lab.py', title='AI 시연·검증', icon=':material/tune:',
+    st.Page('app_pages/ai_lab.py', title='AI 모델 검증', icon=':material/tune:',
             help='값을 바꿔 모델 추론을 확인하고, 가상 테스트 데이터 검증 결과를 봅니다.'),
     st.Page('app_pages/results.py', title='점검 결과', icon=':material/fact_check:',
             help='판매처별로 정한 조치 모아 보기'),
