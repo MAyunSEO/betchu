@@ -14,7 +14,7 @@ MAX_BOX_PER_HA = 4500              # 필지 상한: ha당 최대 4,500상자
 STAFF_CODE = 'HN2026'              # 발표용 점검반 코드 (운영 시 직원 계정 로그인으로 교체)
 
 GRADES = ['우선 점검', '확인 요청', '관찰', '정상']
-GRADE_COLORS = ['#B03A2E', '#B7791F', '#6B7F70', '#1F6B3F']
+GRADE_COLORS = ['#B23A2B', '#B86E14', '#6E776F', '#2E6B3F']
 GRADE_BADGE = {'우선 점검': 'red', '확인 요청': 'orange', '관찰': 'gray', '정상': 'green'}
 NEAR_CAP = 0.8                     # 판매 기록이 상한의 80% 이상이면 '관찰'
 
@@ -230,9 +230,9 @@ SMS_LOG = pd.DataFrame([
 
 def owner_sms(s: dict) -> str:
     """밭 주인에게 보내는 매입 확인 문자. 링크·개인정보 요구 없이 숫자 하나로 답하게 합니다."""
-    return (f"[해남군] {s['owner'].replace(' 님', '')} 님, ‘{s['name']}’이 어르신 밭({s['parcel']})에서 "
+    return (f"[BET CHU] {s['owner'].replace(' 님', '')} 님, ‘{s['name']}’이 어르신 밭({s['parcel']})에서 "
             '배추를 샀다고 적었습니다.\n\n판 적이 있으시면 1, 없으시면 2로 답장 주세요.\n\n'
-            '문의: 원산지 지킴이 담당 061-○○○-○○○○')
+            '문의: BET CHU 담당 061-○○○-○○○○')
 
 
 @st.cache_data
@@ -255,7 +255,7 @@ def field_map_svg(s: dict) -> str:
     claimed_fill = '#CFC6B8' if s['jimok'] != '전' else ('#8DB86B' if s['sat'] == '수확 전' else '#BCD3A2')
     claimed_text = f"{lot} ({s['jimok']})" if s['jimok'] != '전' else f"{lot} · {s['sat']}"
     return f"""
-<svg viewBox="0 0 400 240" role="img" aria-label="신고 필지 위성 판독 도식: {claimed_text}" style="width:100%;height:auto;border-radius:12px;background:#E8EEDD">
+<svg viewBox="0 0 400 240" role="img" aria-label="신고 필지 위성 판독 도식: {claimed_text}" style="width:100%;height:auto;border-radius:4px;background:#EEF2EA">
   <rect x="25" y="20" width="135" height="95" fill="#8DB86B" stroke="#fff" stroke-width="3"/>
   <text x="92" y="72" text-anchor="middle" font-size="13" fill="#15301F">배추 · 수확 전</text>
   <rect x="170" y="20" width="110" height="95" fill="#8DB86B" stroke="#fff" stroke-width="3"/>

@@ -1,39 +1,41 @@
-# 해남배추 원산지 지킴이 · 발표자료(PDF) 초록 테마
+# BET CHU 테마
+# 배추 잎 녹색 하나를 주색으로, 바탕은 따뜻한 흰색과 아이보리·베이지.
+# 빨강·주황은 위험 등급에만 씁니다. 테마로 안 되는 부분만 assets/style.css에서 다룹니다.
+
+[client]
+toolbarMode = "minimal"
+
 [theme]
 base = "light"
-primaryColor = "#1F6B3F"              # 진한 초록 (흰 버튼 글씨 대비 확보)
-backgroundColor = "#F6F3EC"           # 크림색 배경
-secondaryBackgroundColor = "#E4EDDC"  # 연초록 카드·위젯 배경
-textColor = "#15301F"                 # 짙은 숲색 본문
-linkColor = "#1F6B3F"
-borderColor = "#D9DFD0"
-font = "'Noto Sans KR':https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap"
-headingFont = "'Noto Sans KR':https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@700;900&display=swap"
-headingFontWeights = [900, 800, 700, 700, 600, 600]
-metricValueFontWeight = 800
-baseRadius = "0.75rem"
+primaryColor = "#2E6B3F"              # 배추 녹색 (흰 버튼 글씨 대비 6:1 이상)
+backgroundColor = "#FCFBF7"           # 따뜻한 흰색
+secondaryBackgroundColor = "#F3F0E6"  # 아이보리 (입력칸·표 머리)
+textColor = "#1E2B22"                 # 짙은 녹회색 본문
+linkColor = "#2E6B3F"
+borderColor = "#E3DFD2"
+linkUnderline = false
 
-# 알림 상자: PDF의 연초록 강조 박스처럼
-blueBackgroundColor = "#E4EDDC"
-blueTextColor = "#15301F"
-greenColor = "#1F6B3F"
-redColor = "#B03A2E"
-orangeColor = "#B7791F"
+font = "'Pretendard Variable':https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+headingFont = "'Pretendard Variable':https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+headingFontSizes = ["1.75rem", "1.375rem", "1.125rem", "1rem", "0.95rem", "0.875rem"]
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 700
 
-dataframeHeaderBackgroundColor = "#15301F"
-dataframeHeaderTextColor = "#FFFFFF"
-dataframeBorderColor = "#D9DFD0"
+baseRadius = "4px"
+buttonRadius = "4px"
 
-chartCategoricalColors = ["#1F6B3F", "#9CB5A3", "#A8C545", "#15301F", "#B03A2E", "#B7791F", "#6B7F70"]
-chartSequentialColors = ["#F1F6E4", "#E0EDC5", "#CDE29F", "#B4D27A", "#93BD5E", "#6FA54C", "#4E8C42", "#357339", "#22582F", "#15301F"]
+# 상태 색: 위험 등급과 알림에만
+greenColor = "#2E6B3F"
+redColor = "#B23A2B"
+orangeColor = "#B86E14"
+grayColor = "#6E776F"
+blueBackgroundColor = "#EEF2EA"       # st.info: 파랑 대신 옅은 녹회색
+blueTextColor = "#1E2B22"
 
-# 사이드바: PDF 표지처럼 짙은 초록
-[theme.sidebar]
-backgroundColor = "#15301F"
-secondaryBackgroundColor = "#1F4A2E"
-textColor = "#F3F1E8"
-codeTextColor = "#F3F1E8"
-codeBackgroundColor = "#1F4A2E"
-borderColor = "#2E5C3D"
-primaryColor = "#C8E06B"
-linkColor = "#C8E06B"
+dataframeHeaderBackgroundColor = "#F3F0E6"
+dataframeHeaderTextColor = "#1E2B22"
+dataframeBorderColor = "#E3DFD2"
+
+chartCategoricalColors = ["#2E6B3F", "#8FB28A", "#C9B98F", "#6E776F", "#B23A2B", "#B86E14", "#D9D2BF"]
+chartSequentialColors = ["#F4F6EF", "#E2EADB", "#CCDDC2", "#B2CCA6", "#93B888", "#74A26C", "#588B55", "#427544", "#2E6B3F", "#1E4A2B"]

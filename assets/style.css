@@ -1,0 +1,92 @@
+/* BET CHU 공통 스타일
+   색·글꼴·모서리는 .streamlit/config.toml 테마가 정합니다.
+   여기서는 테마로 안 되는 부분만 다루고, 대상은 key로 만든 .st-key-* 클래스로 고릅니다. */
+
+/* ── 브랜드 줄 (모든 화면 맨 위) ─────────────────────────── */
+.st-key-brandbar {
+  border-bottom: 1px solid #E3DFD2;
+  padding-bottom: .6rem;
+}
+.st-key-brandbar p { margin: 0; }
+.st-key-brandbar strong {
+  color: #2E6B3F;
+  font-weight: 800;
+  letter-spacing: .06em;
+  font-size: 1.05rem;
+}
+
+/* ── 숫자 줄: 카드를 나열하지 않고 한 줄 안에서 세로선으로 나눔 ── */
+[class*="st-key-kpi"] {
+  gap: 0 !important;
+  border-top: 1px solid #E3DFD2;
+  border-bottom: 1px solid #E3DFD2;
+  padding: .75rem 0;
+}
+[class*="st-key-kpi"] > div {
+  flex: 1 1 170px;
+  padding: 0 1.25rem;
+  border-left: 1px solid #E3DFD2;
+}
+[class*="st-key-kpi"] > div:first-child {
+  border-left: none;
+  padding-left: .25rem;
+}
+
+/* ── 판정 근거 등 짧은 알림 글: 왼쪽 선 하나로 구분 ───────── */
+[class*="st-key-note"] {
+  background: #F3F0E6;
+  border-left: 3px solid #2E6B3F;
+  padding: .85rem 1.1rem;
+}
+[class*="st-key-note_red"] { border-left-color: #B23A2B; }
+[class*="st-key-note_orange"] { border-left-color: #B86E14; }
+[class*="st-key-note_gray"] { border-left-color: #6E776F; }
+
+/* ── 농가 화면: 큰 글씨, 좁은 한 줄 배치 (휴대폰과 같은 모양) ── */
+.st-key-farmer {
+  max-width: 760px;
+  margin: 0 auto;
+}
+.st-key-farmer p,
+.st-key-farmer li,
+.st-key-farmer label p {
+  font-size: 1.25rem !important;
+  line-height: 1.7;
+}
+.st-key-farmer h1 { font-size: 2rem !important; }
+.st-key-farmer h2 { font-size: 1.6rem !important; }
+.st-key-farmer h3 { font-size: 1.35rem !important; }
+.st-key-farmer button { min-height: 3.25rem; }
+.st-key-farmer button p { font-size: 1.2rem !important; font-weight: 600; }
+.st-key-farmer input { font-size: 1.35rem !important; min-height: 2.9rem; }
+.st-key-farmer [data-testid="stMetricValue"] { font-size: 2.1rem !important; }
+.st-key-farmer [data-testid="stMetricLabel"] p { font-size: 1.1rem !important; }
+.st-key-farmer [data-testid="stCaptionContainer"] p { font-size: 1.05rem !important; }
+
+/* 소리로 듣기 버튼 (브라우저 음성) */
+.tts-btn {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: .75rem 1.5rem;
+  border: 1px solid #2E6B3F;
+  border-radius: 4px;
+  background: #FCFBF7;
+  color: #2E6B3F;
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tts-btn:hover { background: #EEF2EA; }
+
+/* ── 휴대폰 화면 ─────────────────────────────────────────── */
+@media (max-width: 640px) {
+  [class*="st-key-kpi"] > div {
+    flex-basis: 45%;
+    border-left: none;
+    padding: .35rem .25rem;
+  }
+  .st-key-farmer p,
+  .st-key-farmer li,
+  .st-key-farmer label p { font-size: 1.15rem !important; }
+}

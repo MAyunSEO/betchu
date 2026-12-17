@@ -7,17 +7,14 @@ from ai_model import (CONTAMINATION, FEATURE_KO, FEATURES_FULL, FEATURES_NOSALES
                       SALES_KNOWN_RATE, SCORE_SCALE, SEED, TEST_SIZE, assess, features_of, fmt_feature, get_bundle,
                       priority_of, seller_table)
 from guard_data import AS_OF, MARKET_PRICE, MAX_BOX_PER_HA, SELLERS, grade_of, mismatches
-from staff_ui import grade_badge, page_head, style
+from staff_ui import grade_badge, page_head
 
-style()
 bundle = get_bundle()
-page_head('IsolationForest · 비지도 학습 이상 탐지', 'AI 시연 · 검증',
-          f"가상 판매처 {len(bundle.data)}곳으로 학습 · 시연용 가상 데이터")
-st.warning('학습·검증 데이터는 모두 **시연용 가상 판매처**예요. AI 이상치는 ‘점검해 볼 만한 곳’이라는 뜻이며 '
-           '**원산지 위반 확정이 아닙니다.** 최종 판단은 점검반의 사실 확인으로 합니다.', icon=':material/info:')
+page_head('AI 시연·검증', f"IsolationForest 비지도 학습 · 가상 판매처 {len(bundle.data)}곳으로 학습")
+st.warning('학습·검증 데이터는 모두 시연용 가상 판매처입니다. AI 이상 판정은 점검 순서를 정하는 참고 자료이며 '
+           '원산지 위반을 확정하지 않습니다. 최종 판단은 점검반의 사실 확인으로 합니다.')
 
-demo_tab, valid_tab, train_tab = st.tabs([':material/tune: 실시간 시연', ':material/verified: 모델 검증',
-                                          ':material/model_training: 학습 과정'])
+demo_tab, valid_tab, train_tab = st.tabs(['실시간 추론', '모델 검증', '학습 설정'])
 
 # ── 실시간 시연 ────────────────────────────────────────────────────────
 with demo_tab:
@@ -36,7 +33,7 @@ with demo_tab:
         need = st.session_state[f'{k}_sales'] / 0.7 - st.session_state[f'{k}_cap']
         st.session_state[f'{k}_ext'] = int(max(0, round(need, -1)))
 
-    st.markdown('**입력값 바꾸기** · 값을 바꾸면 학습된 모델로 바로 다시 추론해요')
+    st.caption('값을 바꾸면 학습된 모델로 바로 다시 추론합니다.')
     with st.container(horizontal=True, vertical_alignment='bottom'):
         cap = st.number_input('밭 생산 상한 (상자)', 0, 50000, int((base['ha'] or 0) * MAX_BOX_PER_HA), 50,
                               key=f'{k}_cap', help='신고 필지 면적 × ha당 4,500상자')
@@ -54,7 +51,7 @@ with demo_tab:
     with st.container(horizontal=True):
         st.button('늘어난 판매량을 외부 매입으로 맞추기', icon=':material/local_shipping:', on_click=cover_with_purchase,
                   disabled=not has_sales, help='정상적인 외부 매입으로 판매량이 늘어난 경우를 시연해요')
-        st.button('처음 값으로', icon=':material/restart_alt:', on_click=reset, type='tertiary')
+        st.button('처음 값으로', icon=':material/restart_alt:', on_click=reset)
 
     # 바꾼 값으로 판매처 사실을 다시 만들고 → 같은 모델로 추론
     changed = dict(base, ha=cap / MAX_BOX_PER_HA if (cap or base['ha'] is not None) else None,
@@ -72,26 +69,26 @@ with demo_tab:
     t1 = seller_table(bundle, override=changed).set_index('id').loc[sid]
 
     st.subheader('추론 결과', anchor=False)
-    with st.container(horizontal=True):
+    with st.container(horizontal=True, key='kpi_lab'):
         st.metric('AI 이상 점수', f"{after['score']:.1f}", round(after['score'] - before['score'], 1),
-                  delta_color='inverse', border=True, delta_description='처음 값 대비')
-        st.metric('AI 판정', '이상치' if after['anomaly'] else '정상', border=True,
+                  delta_color='inverse', delta_description='처음 값 대비')
+        st.metric('AI 판정', '이상' if after['anomaly'] else '정상',
                   delta=('바뀜' if after['anomaly'] != before['anomaly'] else '그대로'), delta_color='off',
                   delta_arrow='off')
         st.metric('점검 우선순위', f"{t1['우선순위']}위 / {len(SELLERS)}곳", int(t0['우선순위'] - t1['우선순위']),
-                  border=True, delta_description='계단 올라감(+) · 내려감(−)')
-        st.metric('decision_function', f"{after['decision']:+.3f}", round(after['decision'] - before['decision'], 3),
-                  border=True, help='0보다 작으면 이상치(−1)로 예측. 낮을수록 더 이상해요.')
+                  delta_description='순위 올라감(+) · 내려감(−)')
+        st.metric('모델 원점수', f"{after['decision']:+.3f}", round(after['decision'] - before['decision'], 3),
+                  help='decision_function 값. 0보다 작으면 이상치(−1)로 예측하며, 낮을수록 더 이상합니다.')
     st.caption(f"사용한 모델: **{after['model_ko']}**"
                + (' (판매량 기록이 없어 판매율 없이 추론)' if after['model'] == 'nosales' else ''))
 
     rule_col, ai_col = st.columns(2, gap='large')
-    with rule_col.container(border=True, height='stretch'):
-        st.markdown('**규칙 기반 판정** (사실 대조)')
+    with rule_col:
+        st.markdown('**규칙 판정** (사실 대조)')
         st.markdown(f'처음 {grade_badge(g0)} → 지금 {grade_badge(g1)} · 사실 불일치 {mismatches(changed)} / 4')
-        st.caption('규칙은 필지 상한·수확 시기·주소·표시 문구를 맞춰 보고, 판매 가격은 보지 않아요. '
-                   '판매량이 없으면 물량 대조는 ‘확인 못 함’으로 남아요.')
-    with ai_col.container(border=True, height='stretch'):
+        st.caption('규칙은 필지 상한·수확 시기·주소·표시 문구를 맞춰 보고, 판매 가격은 보지 않습니다. '
+                   '판매량이 없으면 물량 대조는 ‘확인 못 함’으로 남습니다.')
+    with ai_col:
         st.markdown('**AI 모델 결과** (IsolationForest)')
         feat = pd.DataFrame({
             '입력 변수': [FEATURE_KO[f] for f in FEATURES_FULL],
@@ -103,53 +100,52 @@ with demo_tab:
         if after['reasons']:
             st.markdown('주요 이상 변수: ' + ', '.join(f"**{r['변수']}** {r['값']}" for r in after['reasons'][:2]))
         else:
-            st.markdown('입력 변수가 모두 보통 범위 안이에요.')
+            st.markdown('입력 변수가 모두 보통 범위 안에 있습니다.')
     st.caption(f"우선순위 점수 = 규칙 등급 점수 50% + AI 이상 점수 50% → 지금 {priority_of(g1, after['score'])}점. "
-               '외부 매입은 공급에 더해지므로, 판매량이 늘어도 확인된 매입으로 설명되면 판매율과 AI 점수가 낮게 유지돼요.')
+               '외부 매입은 공급에 더해지므로, 판매량이 늘어도 확인된 매입으로 설명되면 판매율과 AI 점수가 낮게 유지됩니다.')
 
 # ── 모델 검증 ──────────────────────────────────────────────────────────
 with valid_tab:
     m, cm = bundle.metrics, bundle.cm
-    st.info(f"학습에 쓰지 않은 **가상 테스트 데이터 {m['n_test']}곳**에서 계산한 **가상 시나리오 검증 결과**예요. "
-            '실제 원산지 위반 탐지 정확도가 아닙니다. 정답(이상 패턴 여부)은 검증에만 쓰고 모델 입력에는 넣지 않았어요.',
-            icon=':material/science:')
-    st.markdown('**전체 (판매처마다 자료가 있는 쪽 모델로 판정)**')
-    with st.container(horizontal=True):
-        st.metric('Precision (정밀도)', f"{m['precision']:.2f}", border=True,
+    st.info(f"학습에 쓰지 않은 가상 테스트 데이터 {m['n_test']}곳에서 계산한 가상 시나리오 검증 결과입니다. "
+            '실제 원산지 위반 탐지 정확도가 아닙니다. 정답(이상 패턴 여부)은 검증에만 쓰고 모델 입력에는 넣지 않았습니다.')
+    st.caption('전체: 판매처마다 자료가 있는 쪽 모델로 판정')
+    with st.container(horizontal=True, key='kpi_valid'):
+        st.metric('정밀도 (Precision)', f"{m['precision']:.2f}",
                   help='AI가 이상이라고 한 곳 중 실제로 이상 패턴이었던 비율')
-        st.metric('Recall (재현율)', f"{m['recall']:.2f}", border=True,
+        st.metric('재현율 (Recall)', f"{m['recall']:.2f}",
                   help='실제 이상 패턴 중 AI가 이상으로 잡은 비율')
-        st.metric('F1-score', f"{m['f1']:.2f}", border=True, help='정밀도와 재현율의 조화 평균')
+        st.metric('F1 점수', f"{m['f1']:.2f}", help='정밀도와 재현율의 조화 평균')
     cm_col, model_col = st.columns([1, 1.4], gap='large')
-    with cm_col.container(border=True, height='stretch'):
-        st.markdown('**혼동행렬** (가상 테스트 데이터)')
+    with cm_col:
+        st.subheader('혼동행렬', anchor=False)
         st.table(pd.DataFrame(cm, index=['정답: 정상', '정답: 이상'], columns=['AI: 정상', 'AI: 이상']),
                  alt='가상 테스트 데이터 혼동행렬')
         st.caption(f'정상을 이상으로 본 곳(오탐) {cm[0, 1]}곳 · 이상을 놓친 곳(미탐) {cm[1, 0]}곳')
-    with model_col.container(border=True, height='stretch'):
-        st.markdown('**모델별 성능** (가상 테스트 데이터)')
+    with model_col:
+        st.subheader('모델별 성능', anchor=False)
         st.dataframe(bundle.model_metrics.rename(columns={'테스트_수': '테스트 수', 'precision': 'Precision',
                                                           'recall': 'Recall', 'f1': 'F1'}),
                      hide_index=True, column_config={c: st.column_config.NumberColumn(format='%.2f')
                                                      for c in ('Precision', 'Recall', 'F1')},
                      alt='판매량 포함 모델과 판매량 미확보 모델의 정밀도·재현율·F1')
-        st.caption('판매량이 없으면 ‘초과 판매’를 볼 수단이 없어 미확보 모델의 성능이 낮아요. 판매 자료 확보가 중요한 이유예요.')
-    with st.container(border=True):
-        st.markdown('**패턴별 AI 이상 판정 비율** (가상 테스트 데이터)')
+        st.caption('판매량이 없으면 초과 판매를 볼 수단이 없어 미확보 모델의 성능이 낮습니다. 판매 자료 확보가 중요한 이유입니다.')
+    with st.container():
+        st.subheader('패턴별 이상 판정 비율', anchor=False)
         bp = bundle.by_pattern.rename(columns={'pattern': '패턴'})
         st.dataframe(bp[['패턴', '정답', '테스트 수', 'AI 이상 판정', '판매량 확보 시 판정 비율', '판매량 미확보 시 판정 비율']],
                      hide_index=True,
                      column_config={c: st.column_config.ProgressColumn(min_value=0, max_value=1, format='percent')
                                     for c in ('판매량 확보 시 판정 비율', '판매량 미확보 시 판정 비율')},
                      alt='패턴별 AI 이상 판정 비율, 판매량이 없으면 초과 판매를 잡지 못함')
-        st.caption('정상 판매·정상 외부 매입은 낮을수록, 이상 패턴은 높을수록 좋아요. 빈칸은 테스트에 해당 사례가 없다는 뜻이에요.')
+        st.caption('가상 테스트 데이터 기준. 정상 판매·정상 외부 매입은 낮을수록, 이상 패턴은 높을수록 좋습니다. 빈칸은 해당 사례가 없다는 뜻입니다.')
 
 # ── 학습 과정 ──────────────────────────────────────────────────────────
 with train_tab:
     d, m = bundle.data, bundle.metrics
     info_col, comp_col = st.columns([1, 1.3], gap='large')
-    with info_col.container(border=True, height='stretch'):
-        st.markdown('**모델 설정**')
+    with info_col:
+        st.subheader('모델 설정', anchor=False)
         st.table({
             '알고리즘': 'scikit-learn IsolationForest (비지도 학습) × 2',
             MODEL_KO['full']: ', '.join(FEATURE_KO[f] for f in FEATURES_FULL),
@@ -162,13 +158,15 @@ with train_tab:
             '난수 시드': str(SEED),
             '학습 횟수': '서버 시작 후 한 번 (st.cache_resource)',
         }, border='horizontal', alt='AI 모델 설정')
-    with comp_col.container(border=True, height='stretch'):
-        st.markdown('**가상 판매처 구성** (정답은 검증용 · 모델 입력 아님)')
+    with comp_col:
+        st.subheader('가상 판매처 구성', anchor=False)
+        st.caption('정답은 검증에만 쓰며 모델 입력이 아닙니다.')
         comp = d.pivot_table(index='pattern', columns='split', values='name', aggfunc='count').reindex(
             [p for p, _, _ in PATTERNS]).reset_index().rename(columns={'pattern': '패턴'})
         comp['정답'] = comp['패턴'].map({p: '이상' if l else '정상' for p, _, l in PATTERNS})
         st.dataframe(comp[['패턴', '정답', '학습', '테스트']], hide_index=True, alt='패턴별 학습·테스트 판매처 수')
-    st.markdown('**테스트 데이터 추론 예시** · `predict` (−1 = 이상치) 와 `decision_function` (낮을수록 이상)')
+    st.subheader('테스트 데이터 추론 예시', anchor=False)
+    st.caption('predict: −1 = 이상치 · decision_function: 낮을수록 이상')
     sample = d[d['split'] == '테스트'].sort_values('decision').head(8)
     show = sample[['name', 'pattern', 'model'] + FEATURES_FULL + ['decision', 'ai_score', 'ai_anomaly']].assign(
         model=sample['model'].map(MODEL_KO)).rename(
