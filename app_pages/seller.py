@@ -1,0 +1,110 @@
+import streamlit as st
+
+from guard_data import (SMS_LOG, cap_of, checks, explain, field_map_svg, grade_of, ranking,
+                        review_curve, seller)
+from staff_ui import grade_badge, style
+
+style()
+rank = ranking()
+ids = list(rank['id'])
+if st.session_state.get('focus_seller') not in ids:
+    st.session_state.focus_seller = ids[0]
+
+
+def pick_changed() -> None:
+    st.session_state.focus_seller = st.session_state.seller_pick
+
+
+with st.container(horizontal=True, vertical_alignment='center'):
+    st.page_link('app_pages/dashboard.py', label='의심 순위로', icon=':material/arrow_back:')
+    st.space('stretch')
+    st.selectbox('판매처 고르기', ids, index=ids.index(st.session_state.focus_seller), key='seller_pick',
+                 format_func=lambda i: f"{rank.set_index('id').loc[i, '순위']}순위 · {seller(i)['name']}",
+                 on_change=pick_changed, label_visibility='collapsed', width=280)
+
+s = seller(st.session_state.focus_seller)
+sid, grade, cap = s['id'], grade_of(s), cap_of(s)
+rank_no = int(rank.set_index('id').loc[sid, '순위'])
+
+with st.container(horizontal=True, vertical_alignment='center'):
+    st.title(s['name'], anchor=False, width='content')
+    st.markdown(f'{grade_badge(grade)} :gray[{rank_no}순위 · 가상 판매처]', width='content')
+with st.container(horizontal=True):
+    parcel = f"신고 필지 {s['parcel']} ({s['ha']}ha)" if s['parcel'] else '신고 필지 없음'
+    st.caption(f"{s['channel']} · {s['area']} · {parcel}")
+    st.space('stretch')
+    st.caption('판매처 본인에게는 아직 알리지 않음' if grade == '우선 점검' else '판매처 소명 요청 가능',
+               width='content')
+
+# ── AI 설명 ────────────────────────────────────────────────────────────
+with st.container(key='ai_note', horizontal=True, vertical_alignment='center'):
+    st.markdown(':green-badge[AI 설명]', width='content')
+    st.markdown(explain(s))
+st.caption('※ 발표용: 아래 네 가지 규칙 결과를 문장으로 정리했어요. 운영 시 LLM이 같은 사실만 써서 쉬운 말로 다시 씁니다.')
+
+# ── 네 가지 사실 ───────────────────────────────────────────────────────
+for col, c in zip(st.columns(4), checks(s)):
+    with col.container(border=True, height='stretch'):
+        tag = {True: ':green[일치]', False: ':red[**불일치**]', None: ':gray[확인 못 함]'}[c['ok']]
+        with st.container(horizontal=True):
+            st.markdown(f"**{c['name']}**")
+            st.markdown(tag, width='content')
+        st.caption(c['what'])
+        st.markdown(f"#### {c['value']}")
+
+# ── 위성 필지 · 리뷰 누적 · 조치 ───────────────────────────────────────
+map_col, chart_col, act_col = st.columns(3)
+with map_col.container(border=True, height='stretch'):
+    st.markdown('**위성으로 본 신고 필지**')
+    if s['parcel']:
+        st.caption(f"{s['parcel'].rsplit(' ', 1)[0]} 일대 · 농림위성 판독 (도식)")
+        st.html(field_map_svg(s))
+        st.markdown(':red[**빨간 테두리**] = 판매처가 ‘우리 배추밭’이라 적은 지번')
+    else:
+        st.info('판매처가 밭 지번을 적지 않았어요. 매입 확인 문자로 사 온 밭을 먼저 찾습니다.')
+
+with chart_col.container(border=True, height='stretch'):
+    st.markdown('**리뷰 누적 vs 필지 상한**')
+    st.caption('구매 인증 리뷰 수 = 최소 판매량 · 테스트 데이터')
+    curve = review_curve(sid)
+    curve['날짜'] = curve['날짜'].dt.strftime('%m/%d')
+    line = {'type': 'line', 'color': '#15301F', 'showSymbol': False, 'lineStyle': {'width': 3},
+            'encode': {'x': '날짜', 'y': '누적 리뷰'}, 'name': '누적 리뷰',
+            'endLabel': {'show': True, 'formatter': '{@[1]}'}}
+    if cap:
+        line['markLine'] = {'symbol': 'none', 'data': [{'yAxis': cap, 'name': f'필지 상한 {cap:,}'}],
+                            'itemStyle': {'color': '#B03A2E'}, 'lineStyle': {'type': 'dashed', 'width': 2},
+                            'label': {'formatter': '{b}', 'position': 'insideStartTop'}}
+    st.echarts_chart({
+        'dataset': {'source': curve},
+        'tooltip': {'trigger': 'axis', 'valueFormatter': '%,d개'},
+        'grid': {'left': 45, 'right': 40, 'top': 30, 'bottom': 30},
+        'xAxis': {'type': 'category', 'boundaryGap': False},
+        'yAxis': {'type': 'value', 'max': int(max(s['reviews'], cap or 0) * 1.1)},
+        'series': [line],
+    }, height=280, alt=(f"{s['name']} 리뷰 누적 {s['reviews']:,}개, 필지 상한 {cap:,}상자 "
+                        + ('초과' if s['reviews'] > cap else '안쪽')) if cap else f"{s['name']} 리뷰 누적, 필지 상한 미확인")
+
+with act_col.container(border=True, height='stretch'):
+    st.markdown('**조치**')
+    done = st.session_state.setdefault('actions', {})
+    for label, kind in [('시험구매 요청', 'primary'), ('현장 점검 배정 → 3반', 'primary'),
+                        ('농관원에 넘기기', 'primary'), ('이상 없음', 'secondary')]:
+        if st.button(label, type=kind, width='stretch', key=f'act_{sid}_{label}'):
+            done[sid] = label
+    if sid in done:
+        st.success(f"**{done[sid]}**(으)로 정했어요. 점검 결과에 기록했습니다.")
+    st.divider()
+    st.markdown('**자동 문자 이력**')
+    logs = SMS_LOG[SMS_LOG['seller'] == sid]
+    if s['parcel'] and s['reply']:
+        st.markdown(f"`09:12` 지번 {s['parcel'].split()[-1]} 소유 농가에 매입 확인 문자  \n"
+                    f"`09:30` 답장 “{s['reply']}”"
+                    + (' → :red[**주소 도용 의심**] 추가' if s['reply'].startswith('2') else ' → 상한에 반영'))
+    elif not logs.empty:
+        for _, r in logs.iterrows():
+            st.markdown(f"`{r['시각']}` {r['종류']} → {r['받는 사람']}  \n:gray[{r['결과']}]")
+    else:
+        st.caption('아직 보낸 문자가 없어요.')
+    if grade == '우선 점검':
+        st.caption('— 판매처 소명 요청: 우선 점검이라 보내지 않음')
