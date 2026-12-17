@@ -1,8 +1,10 @@
 import streamlit as st
 
 from ai_model import assess, get_bundle, priority_of, seller_table
-from guard_data import (SMS_LOG, cap_of, checks, explain, field_map_svg, grade_of, ranking,
-                        review_curve, seller)
+import pandas as pd
+
+from guard_data import (MAX_BOX_PER_HA, SALES_SOURCES, SMS_LOG, cap_of, checks, explain, field_map_svg,
+                        grade_of, ranking, seller)
 from staff_ui import grade_badge, style
 
 style()
@@ -63,9 +65,11 @@ with st.container(border=True):
         st.page_link('app_pages/ai_lab.py', label='값을 바꿔 시연하기', icon=':material/science:')
     score_col, why_col = st.columns([1, 2.2], gap='large')
     with score_col:
-        st.metric('AI 이상 점수', f"{a['score']:.1f}", help='학습 데이터 중 이 판매처보다 덜 이상한 곳의 비율(0~100)')
+        st.metric('AI 이상 점수', f"{a['score']:.1f}",
+                  help='decision_function을 0~100으로 바꾼 값. 50점 이상이면 모델이 이상치(−1)로 예측')
         st.markdown((':red-badge[AI 이상치]' if a['anomaly'] else ':green-badge[AI 정상]')
                     + f" :gray-badge[점검 우선순위 {ai_rank}위 · {priority_of(grade, a['score'])}점]")
+        st.caption(f"사용한 모델: {a['model_ko']}")
     with why_col:
         if a['reasons']:
             st.markdown('**AI 주요 이상 변수** (그 값을 보통 수준으로 바꾸면 이상 점수가 내려가는 정도)')
@@ -74,10 +78,10 @@ with st.container(border=True):
                                                       max_value=max(r['기여'] for r in a['reasons']), format='%.3f')},
                 alt=f"{s['name']} AI 이상 점수에 가장 크게 기여한 변수")
         else:
-            st.markdown('세 가지 입력 변수가 모두 학습 데이터의 보통 범위 안이에요.')
+            st.markdown('입력 변수가 모두 학습 데이터의 보통 범위 안이에요.')
     st.caption('AI 이상치는 ‘점검해 볼 만한 곳’이라는 뜻이며 원산지 위반 확정이 아닙니다.')
 
-# ── 위성 필지 · 리뷰 누적 · 조치 ───────────────────────────────────────
+# ── 위성 필지 · 판매 기록 · 조치 ───────────────────────────────────────
 map_col, chart_col, act_col = st.columns(3)
 with map_col.container(border=True, height='stretch'):
     st.markdown('**위성으로 본 신고 필지**')
@@ -89,26 +93,38 @@ with map_col.container(border=True, height='stretch'):
         st.info('판매처가 밭 지번을 적지 않았어요. 매입 확인 문자로 사 온 밭을 먼저 찾습니다.')
 
 with chart_col.container(border=True, height='stretch'):
-    st.markdown('**리뷰 누적 vs 필지 상한**')
-    st.caption('구매 인증 리뷰 수 = 최소 판매량 · 테스트 데이터')
-    curve = review_curve(sid)
-    curve['날짜'] = curve['날짜'].dt.strftime('%m/%d')
-    line = {'type': 'line', 'color': '#15301F', 'showSymbol': False, 'lineStyle': {'width': 3},
-            'encode': {'x': '날짜', 'y': '누적 리뷰'}, 'name': '누적 리뷰',
-            'endLabel': {'show': True, 'formatter': '{@[1]}'}}
-    if cap:
-        line['markLine'] = {'symbol': 'none', 'data': [{'yAxis': cap, 'name': f'필지 상한 {cap:,}'}],
-                            'itemStyle': {'color': '#B03A2E'}, 'lineStyle': {'type': 'dashed', 'width': 2},
-                            'label': {'formatter': '{b}', 'position': 'insideStartTop'}}
-    st.echarts_chart({
-        'dataset': {'source': curve},
-        'tooltip': {'trigger': 'axis', 'valueFormatter': '%,d개'},
-        'grid': {'left': 45, 'right': 40, 'top': 30, 'bottom': 30},
-        'xAxis': {'type': 'category', 'boundaryGap': False},
-        'yAxis': {'type': 'value', 'max': int(max(s['reviews'], cap or 0) * 1.1)},
-        'series': [line],
-    }, height=280, alt=(f"{s['name']} 리뷰 누적 {s['reviews']:,}개, 필지 상한 {cap:,}상자 "
-                        + ('초과' if s['reviews'] > cap else '안쪽')) if cap else f"{s['name']} 리뷰 누적, 필지 상한 미확인")
+    st.markdown('**판매 기록 vs 필지 상한**')
+    parcel_cap = int(round((s['ha'] or 0) * MAX_BOX_PER_HA))
+    if cap is None:
+        st.info('판매처가 밭 지번을 적지 않아 필지 상한을 계산할 수 없어요. 매입 확인 문자로 사 온 밭을 먼저 찾습니다.')
+    else:
+        bars = pd.DataFrame({'항목': ['필지 상한', '판매 기록'],
+                             '밭 생산 상한': [parcel_cap, 0], '확인된 외부 매입': [s['ext'], 0],
+                             '판매 기록': [0, s['sales'] or 0]})
+        st.caption(f"상자 · {s['sales_src']} · 가상 데이터" if s['sales'] is not None
+                   else '상자 · 판매량 미확보 · 가상 데이터')
+        st.echarts_chart({
+            'dataset': {'source': bars},
+            'legend': {'bottom': 0},
+            'tooltip': {'trigger': 'axis', 'valueFormatter': '%,d상자'},
+            'grid': {'left': 70, 'right': 20, 'top': 10, 'bottom': 40},
+            'xAxis': {'type': 'value'},
+            'yAxis': {'type': 'category', 'inverse': True},
+            'series': [
+                {'type': 'bar', 'stack': 'cap', 'name': '밭 생산 상한', 'color': '#9CB5A3', 'encode': {'y': '항목', 'x': '밭 생산 상한'}},
+                {'type': 'bar', 'stack': 'cap', 'name': '확인된 외부 매입', 'color': '#A8C545', 'encode': {'y': '항목', 'x': '확인된 외부 매입'}},
+                {'type': 'bar', 'stack': 'cap', 'name': '판매 기록', 'color': '#B03A2E' if (s['sales'] or 0) > cap else '#1F6B3F',
+                 'encode': {'y': '항목', 'x': '판매 기록'}},
+            ],
+        }, height=200, alt=(f"{s['name']} 판매 기록 {s['sales']:,}상자, 필지 상한 {cap:,}상자 "
+                            + ('초과' if s['sales'] > cap else '안쪽')) if s['sales'] is not None
+           else f"{s['name']} 필지 상한 {cap:,}상자, 판매량 미확보")
+        if s['sales'] is None:
+            st.warning('판매량 기록이 없어 물량 대조를 못 해요. 소명 요청(판매 내역 제출)이나 시험구매로 확보합니다.',
+                       icon=':material/help:')
+    with st.expander('판매량은 어디서 오나요?'):
+        for name, desc in SALES_SOURCES.items():
+            st.markdown(f'- **{name}**: {desc}')
 
 with act_col.container(border=True, height='stretch'):
     st.markdown('**조치**')

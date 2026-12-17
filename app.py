@@ -8,9 +8,9 @@ farmer = st.Page('app_pages/farmer.py', title='어르신 · 내 농가 판매량
                  default=True, help='어르신이 내 농가 판매량과 내 이름으로 파는 곳, 받을 수 있는 도움을 확인하는 화면이에요.')
 staff_pages = [
     st.Page('app_pages/dashboard.py', title='대시보드', icon=':material/dashboard:',
-            help='오늘 먼저 볼 판매처 순위와 해남 전체 수확량 대비 판매 추정, 방금 나간 자동 문자를 봅니다.'),
+            help='오늘 먼저 볼 판매처 순위, 위성 수확 판독, 방금 나간 자동 문자, AI 이상 탐지 요약을 봅니다.'),
     st.Page('app_pages/seller.py', title='판매처', icon=':material/storefront:',
-            help='판매처 한 곳의 네 가지 사실 불일치, 위성 필지, 리뷰 누적을 보고 조치를 정합니다.'),
+            help='판매처 한 곳의 네 가지 사실 불일치, 위성 필지, 판매 기록과 필지 상한, AI 결과를 보고 조치를 정합니다.'),
     st.Page('app_pages/sms.py', title='자동 문자', icon=':material/sms:',
             help='탐지 결과에 따라 누구에게 어떤 문자를 보내는지와 오늘 발송 기록을 봅니다.'),
     st.Page('app_pages/parcels.py', title='필지·농가', icon=':material/map:',

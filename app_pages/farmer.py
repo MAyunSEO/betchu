@@ -61,21 +61,23 @@ def demo_sales(farms: pd.DataFrame) -> pd.DataFrame:
 
 @st.cache_data
 def demo_name_use(farms: pd.DataFrame, sales: pd.DataFrame) -> pd.DataFrame:
-    """내 농가 이름을 걸고 파는 다른 판매처 (가상). 운영 시 오픈마켓 상품 정보·리뷰로 추정."""
+    """내 농가 이름을 걸고 파는 다른 판매처 (가상).
+
+    운영 시: 상품 이름은 오픈마켓 상품 정보에서, 매입 기록은 농가 판매 기록·매입 확인 문자 답장에서 가져옵니다.
+    다른 업체의 판매량은 확보할 수 없으므로 판매량을 어림하지 않고, '나에게서 사 간 기록'이 있는지만 봅니다.
+    """
     rng = np.random.default_rng(5)
     to_merchant = sales[sales['판매 경로'] == '산지 상인'].groupby('농가')['상자'].sum()
     shops = ['김장마켓', '바른찬', '전국절임', '맛있는김장', '한끼배추', '새벽장터']
     rows = []
     for i, f in farms.iterrows():
         sent = int(to_merchant.get(f['농가'], 0))
-        for j in range(int(rng.integers(0, 3))):
-            est = int(sent * rng.uniform(.5, .9))   # 받아 간 만큼만 판 정상 판매처
-            rows.append((f['농가'], shops[(i + j) % 6], f"해남 {f['농가']} 절임배추 20kg", est, sent))
-        if i in (0, 4, 11):                        # 내 이름을 걸고 보낸 것보다 훨씬 많이 파는 곳
-            rows.append((f['농가'], '으뜸팜스토어', f"[산지직송] 해남 {f['농가']} 절임배추", int(sent * 3 + 1500), 0))
-    df = pd.DataFrame(rows, columns=['농가', '파는 곳', '상품 이름', '팔린 양(어림)', '내가 보낸 양'])
-    df['확인 결과'] = np.where(df['팔린 양(어림)'] > df['내가 보낸 양'] * 1.2 + 50,
-                            '⚠️ 내가 보낸 것보다 많이 팔려요', '✅ 맞아요')
+        for j in range(int(rng.integers(0, 3))):   # 실제로 사 간 기록이 있는 정상 판매처
+            rows.append((f['농가'], shops[(i + j) % 6], f"해남 {f['농가']} 절임배추 20kg", max(sent // 3, 1)))
+        if i in (0, 4, 11):                        # 사 간 기록이 없는데 내 농가 이름을 거는 곳
+            rows.append((f['농가'], '으뜸팜스토어', f"[산지직송] 해남 {f['농가']} 절임배추", 0))
+    df = pd.DataFrame(rows, columns=['농가', '파는 곳', '상품 이름', '내게서 사 간 양'])
+    df['확인 결과'] = np.where(df['내게서 사 간 양'] > 0, '✅ 사 간 기록이 있어요', '⚠️ 사 간 기록이 없어요')
     return df
 
 
@@ -240,7 +242,7 @@ with st.container(key='page'):
 
     # 3. 내 농가 이름 지키기
     st.header('🛡️ 내 농가 이름으로 파는 곳', anchor=False)
-    st.caption('다른 업체의 판매량은 보여 드리지 않아요. 내가 보낸 양과 맞는지만 확인해 드려요.')
+    st.caption('다른 업체가 얼마나 팔았는지는 알 수 없어요. 어르신 배추를 사 간 기록이 있는지만 확인해 드려요.')
     uses = name_use[name_use['농가'] == farm['농가']].copy()
     uses['파는 곳'] = uses['파는 곳'].map(mask)
     if uses.empty:
@@ -250,9 +252,9 @@ with st.container(key='page'):
                      alt=f"{farm['농가']} 이름을 걸고 파는 판매처와 확인 결과")
         bad = uses[uses['확인 결과'].str.startswith('⚠️')]
         if bad.empty:
-            st.success('내 이름으로 파는 곳 모두, 내가 보낸 만큼만 팔고 있어요.')
+            st.success('내 이름으로 파는 곳 모두, 어르신 배추를 사 간 기록이 있어요.')
         else:
-            st.error(f"**{', '.join(bad['파는 곳'])}**에서 내가 보낸 것보다 훨씬 많이 팔리고 있어요. "
+            st.error(f"**{', '.join(bad['파는 곳'])}**는 어르신 배추를 사 간 기록이 없는데, 어르신 농가 이름을 걸고 팔고 있어요. "
                      '다른 배추에 **내 농가 이름을 붙여 파는 것**일 수 있어요.')
             if st.button('🚨 군청에 알리기', type='primary', width='stretch', key=f'report_{k}'):
                 st.session_state[f'reported_{k}'] = True
