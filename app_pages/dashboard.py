@@ -1,5 +1,6 @@
 import streamlit as st
 
+from ai_model import get_bundle, seller_table
 from guard_data import GRADE_COLORS, GRADES, KPI, SMS_LOG, ranking, season_curve
 from staff_ui import as_of_text, page_head, style
 
@@ -91,3 +92,76 @@ with right:
             st.page_link('app_pages/sms.py', label='전체 보기', icon=':material/arrow_forward:')
         for _, r in SMS_LOG.head(3).iterrows():
             st.markdown(f"`{r['시각']}` **{r['종류']}** → {r['받는 사람']}  \n:gray[{r['결과']}]")
+
+# ── AI 이상 탐지 (규칙과 별도) ─────────────────────────────────────────
+st.divider()
+bundle = get_bundle()
+ai = seller_table(bundle)
+st.header(':material/neurology: AI 이상 탐지', anchor=False)
+st.caption(f'scikit-learn IsolationForest · 가상 판매처 {len(bundle.data)}곳으로 학습한 시연용 모델 · '
+           'AI 이상 판정은 ‘점검해 볼 만한 곳’이라는 뜻이며 원산지 위반 확정이 아닙니다.')
+
+n_ai = int((ai['AI판정'] == '이상').sum())
+with st.container(horizontal=True):
+    st.metric('AI 이상 탐지', f'{n_ai}곳', border=True, help=f'목록 {len(ai)}곳 중 모델이 이상치(-1)로 예측한 곳')
+    st.metric('규칙 · AI 둘 다 점검', f"{int((ai['비교'] == '둘 다 점검').sum())}곳", border=True)
+    st.metric('규칙만 점검', f"{int((ai['비교'] == '규칙만 점검').sum())}곳", border=True,
+              help='표시 문구처럼 AI 입력 변수에 없는 사실은 규칙만 잡아요')
+    st.metric('AI만 이상', f"{int((ai['비교'] == 'AI만 이상').sum())}곳", border=True,
+              help='리뷰 급증처럼 규칙에 없는 패턴은 AI만 잡아요')
+
+top_col, dist_col = st.columns([1.25, 1], gap='large')
+with top_col.container(border=True, height='stretch'):
+    st.markdown('**점검 우선순위 TOP 5**')
+    st.caption('우선순위 점수 = 규칙 등급 점수 50% (우선 점검 100 · 확인 요청 60 · 관찰 30 · 정상 0) + AI 이상 점수 50%')
+    st.dataframe(
+        ai.head(5)[['우선순위', '판매처', '우선순위점수', '규칙등급', 'AI점수', 'AI판정', '주요변수']],
+        hide_index=True,
+        column_config={
+            '우선순위점수': st.column_config.ProgressColumn('우선순위 점수', min_value=0, max_value=100, format='%.1f'),
+            '규칙등급': '규칙 등급',
+            'AI점수': st.column_config.NumberColumn('AI 이상 점수', format='%.1f'),
+            'AI판정': 'AI 판정',
+            '주요변수': 'AI 주요 이상 변수',
+        },
+        alt='규칙 등급과 AI 이상 점수를 합친 점검 우선순위 상위 다섯 곳')
+
+with dist_col.container(border=True, height='stretch'):
+    st.markdown('**가상 판매처 500곳의 AI 판정 분포**')
+    st.caption('가로: 공급(밭+확인된 매입) 대비 판매율 · 세로: AI 이상 점수 · 시연용 가상 데이터')
+    d = bundle.data.assign(판매율=bundle.data['sales_supply_ratio'].round(2))
+    normal, odd = d[~d['ai_anomaly']], d[d['ai_anomaly']]
+    st.echarts_chart({
+        'dataset': [{'source': normal[['판매율', 'ai_score', 'name']]},
+                    {'source': odd[['판매율', 'ai_score', 'name']]}],
+        'legend': {'bottom': 0},
+        'tooltip': {'trigger': 'item'},
+        'grid': {'left': 45, 'right': 15, 'top': 15, 'bottom': 55},
+        'xAxis': {'type': 'log', 'name': '판매율(배)', 'nameLocation': 'middle', 'nameGap': 25, 'min': 0.4},
+        'yAxis': {'type': 'value', 'max': 100},
+        'series': [
+            {'type': 'scatter', 'name': f'AI 정상 ({len(normal)}곳)', 'datasetIndex': 0, 'color': '#9CB5A3',
+             'symbolSize': 6, 'encode': {'x': '판매율', 'y': 'ai_score', 'tooltip': ['name', '판매율', 'ai_score']}},
+            {'type': 'scatter', 'name': f'AI 이상 ({len(odd)}곳)', 'datasetIndex': 1, 'color': '#B03A2E',
+             'symbolSize': 8, 'encode': {'x': '판매율', 'y': 'ai_score', 'tooltip': ['name', '판매율', 'ai_score']}},
+        ],
+    }, height=300, alt=f'가상 판매처 500곳 중 {len(odd)}곳이 AI 이상, 판매율이 높거나 리뷰 급증·수확 전 판매가 있는 곳이 위쪽')
+
+with st.container(border=True):
+    st.markdown('**규칙 기반 판정 vs AI 모델 결과 (판매처별)**')
+    st.caption('왼쪽 두 칸은 규칙(사실 대조) 근거, 오른쪽 세 칸은 AI 모델 결과예요. 두 방식은 서로 독립적으로 계산합니다.')
+    st.dataframe(
+        ai.assign(규칙등급=ai['규칙등급'].map(lambda g: [g]))[
+            ['판매처', '규칙등급', '규칙불일치', 'AI점수', 'AI판정', '주요변수', '비교']],
+        hide_index=True,
+        column_config={
+            '규칙등급': st.column_config.MultiselectColumn('규칙 등급', options=GRADES, color=GRADE_COLORS),
+            '규칙불일치': '규칙: 사실 불일치',
+            'AI점수': st.column_config.ProgressColumn('AI 이상 점수', min_value=0, max_value=100, format='%.1f'),
+            'AI판정': 'AI 판정',
+            '주요변수': st.column_config.TextColumn('AI 주요 이상 변수',
+                                                 help='그 변수를 학습 데이터 중앙값으로 바꿔 다시 추론하면 이상 점수가 가장 많이 내려가는 변수'),
+            '비교': '규칙 vs AI',
+        },
+        alt='판매처별 규칙 등급과 AI 이상 점수 비교, 규칙만 또는 AI만 잡은 곳 표시')
+    st.page_link('app_pages/ai_lab.py', label='AI 실시간 시연 · 모델 검증 보기', icon=':material/science:')

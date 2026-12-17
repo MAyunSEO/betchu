@@ -58,11 +58,27 @@ for i, (name, ch, area, rev, ha) in enumerate([
                         harvest=date(2026, 11, 4), first_review=date(2026, 11, 9),
                         origin='전남 해남', next='—', owner='○○면 ○○○ 님', reply=None))
 
+# 정상적인 외부 매입 사례: 밭은 작지만 매입 확인 문자로 확인된 매입량이 많아 판매량이 커요.
+SELLERS.append(dict(id='s13', name='가상매입상회', channel='스마트스토어', area='관외 온라인', reviews=2600,
+                    ha=0.3, ext=2400, parcel='삼산면 ○○리 88', jimok='전', sat='수확 완료',
+                    harvest=date(2026, 11, 6), first_review=date(2026, 11, 10), origin='전남 해남',
+                    next='매입 확인 완료', owner='삼산면 이○○ 님', reply='1 (판 적 있음)', growth=1.1))
+
+# AI 모델 입력에 쓰는 추가 사실 (가상): 외부 매입량(상자) · 최근 1주 리뷰 증가율(직전 3주 평균 대비 배수)
+_GROWTH = {'s1': 2.8, 's2': 1.7, 's3': 1.2, 's4': 1.1, 's5': 1.0, 's6': 0.9,
+           's9': 3.6}   # s9 가상김장마켓: 규칙 4가지는 모두 맞지만 최근 리뷰가 갑자기 늘어난 곳
+for _s in SELLERS:
+    _s.setdefault('ext', 0)
+    _s.setdefault('growth', _GROWTH.get(_s['id'], 1.0))
+
 CHECK_NAMES = ['물량 상한', '수확 시기', '농장 주소', '표시 문구']
 
 
 def cap_of(s: dict) -> int | None:
-    return None if s['ha'] is None else int(round(s['ha'] * MAX_BOX_PER_HA))
+    """필지 상한 = 신고 필지 면적 × ha당 4,500상자 + 매입 확인된 외부 매입량."""
+    if s['ha'] is None:
+        return None
+    return int(round(s['ha'] * MAX_BOX_PER_HA + s.get('ext', 0)))
 
 
 def checks(s: dict) -> list[dict]:
@@ -118,7 +134,8 @@ def explain(s: dict) -> str:
         if c['ok'] is not False:
             continue
         if c['name'] == '물량 상한':
-            parts.append(f"신고한 밭 {s['ha']}ha에서 나올 수 있는 최대 {cap:,}상자보다 "
+            src = f"신고한 밭 {s['ha']}ha" + (f"와 확인된 매입 {s['ext']:,}상자" if s.get('ext') else '')
+            parts.append(f"{src}에서 나올 수 있는 최대 {cap:,}상자보다 "
                          f"이번 시즌 구매 리뷰만 {s['reviews']:,}개입니다.")
         elif c['name'] == '수확 시기':
             parts.append('그 밭은 위성으로 아직 수확 전인데 배송 후기는 '

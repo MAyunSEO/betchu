@@ -1,5 +1,6 @@
 import streamlit as st
 
+from ai_model import assess, get_bundle, priority_of, seller_table
 from guard_data import (SMS_LOG, cap_of, checks, explain, field_map_svg, grade_of, ranking,
                         review_curve, seller)
 from staff_ui import grade_badge, style
@@ -36,11 +37,11 @@ with st.container(horizontal=True):
     st.caption('판매처 본인에게는 아직 알리지 않음' if grade == '우선 점검' else '판매처 소명 요청 가능',
                width='content')
 
-# ── AI 설명 ────────────────────────────────────────────────────────────
+# ── 규칙 판정 근거 (사실 대조) ─────────────────────────────────────────
 with st.container(key='ai_note', horizontal=True, vertical_alignment='center'):
-    st.markdown(':green-badge[AI 설명]', width='content')
+    st.markdown(':green-badge[규칙 판정 근거]', width='content')
     st.markdown(explain(s))
-st.caption('※ 발표용: 아래 네 가지 규칙 결과를 문장으로 정리했어요. 운영 시 LLM이 같은 사실만 써서 쉬운 말로 다시 씁니다.')
+st.caption('아래 네 가지 사실 대조 결과를 문장으로 정리했어요. AI 모델 결과는 그 아래에 따로 보여 드려요.')
 
 # ── 네 가지 사실 ───────────────────────────────────────────────────────
 for col, c in zip(st.columns(4), checks(s)):
@@ -51,6 +52,30 @@ for col, c in zip(st.columns(4), checks(s)):
             st.markdown(tag, width='content')
         st.caption(c['what'])
         st.markdown(f"#### {c['value']}")
+
+# ── AI 모델 결과 (규칙과 별도) ─────────────────────────────────────────
+bundle = get_bundle()
+a = assess(bundle, s)
+ai_rank = seller_table(bundle).set_index('id').loc[sid, '우선순위']
+with st.container(border=True):
+    with st.container(horizontal=True, vertical_alignment='center'):
+        st.markdown('**:material/neurology: AI 모델 결과** · IsolationForest (가상 판매처 500곳으로 학습)')
+        st.page_link('app_pages/ai_lab.py', label='값을 바꿔 시연하기', icon=':material/science:')
+    score_col, why_col = st.columns([1, 2.2], gap='large')
+    with score_col:
+        st.metric('AI 이상 점수', f"{a['score']:.1f}", help='학습 데이터 중 이 판매처보다 덜 이상한 곳의 비율(0~100)')
+        st.markdown((':red-badge[AI 이상치]' if a['anomaly'] else ':green-badge[AI 정상]')
+                    + f" :gray-badge[점검 우선순위 {ai_rank}위 · {priority_of(grade, a['score'])}점]")
+    with why_col:
+        if a['reasons']:
+            st.markdown('**AI 주요 이상 변수** (그 값을 보통 수준으로 바꾸면 이상 점수가 내려가는 정도)')
+            st.dataframe(a['reasons'], hide_index=True, column_config={
+                '기여': st.column_config.ProgressColumn('기여도', min_value=0,
+                                                      max_value=max(r['기여'] for r in a['reasons']), format='%.3f')},
+                alt=f"{s['name']} AI 이상 점수에 가장 크게 기여한 변수")
+        else:
+            st.markdown('세 가지 입력 변수가 모두 학습 데이터의 보통 범위 안이에요.')
+    st.caption('AI 이상치는 ‘점검해 볼 만한 곳’이라는 뜻이며 원산지 위반 확정이 아닙니다.')
 
 # ── 위성 필지 · 리뷰 누적 · 조치 ───────────────────────────────────────
 map_col, chart_col, act_col = st.columns(3)

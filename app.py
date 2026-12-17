@@ -15,6 +15,8 @@ staff_pages = [
             help='탐지 결과에 따라 누구에게 어떤 문자를 보내는지와 오늘 발송 기록을 봅니다.'),
     st.Page('app_pages/parcels.py', title='필지·농가', icon=':material/map:',
             help='판매처가 재배지로 적은 필지의 지목·위성 판독과 소유 농가 답장을 봅니다.'),
+    st.Page('app_pages/ai_lab.py', title='AI 시연·검증', icon=':material/neurology:',
+            help='가상 데이터로 학습한 IsolationForest 모델에 값을 바꿔 넣어 실시간으로 추론하고, 가상 테스트 데이터 검증 결과를 봅니다.'),
     st.Page('app_pages/results.py', title='점검 결과', icon=':material/fact_check:',
             help='점검반이 정한 조치와 판매처별 진행 상황을 모아 봅니다.'),
 ]

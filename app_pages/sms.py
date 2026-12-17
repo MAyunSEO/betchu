@@ -17,8 +17,8 @@ example = seller('s1')
 with left:
     with st.container(border=True):
         with st.container(horizontal=True, vertical_alignment='center'):
-            st.markdown('**AI가 쓴 문장 미리보기**')
-            st.caption('LLM · 탐지 이유를 쉬운 말로', width='content')
+            st.markdown('**자동 문장 미리보기**')
+            st.caption('규칙 결과를 쉬운 말 문장 틀에', width='content')
         text = owner_sms(example)
         st.caption(f"받는 사람: {example['owner']} (지번 {example['parcel'].split()[-1]} 소유) · "
                    f"장문 문자 {len(text)}자")
@@ -26,7 +26,7 @@ with left:
             st.markdown(text.replace('\n', '  \n'))
         st.markdown(':green-badge[링크 없음] :green-badge[개인정보·금융정보 요구 없음] '
                     ':green-badge[답은 숫자 하나] :green-badge[근거는 규칙의 사실 그대로]')
-        st.caption('※ 발표용: 문장 틀에 사실을 넣어 만들었어요. 운영 시 LLM이 쓰고, 발송 전에 위 네 가지를 자동 검사합니다.')
+        st.caption('※ 문장 틀에 탐지된 사실을 넣어 만들어요. 발송 전에 위 네 가지를 자동 검사합니다.')
 
 with right:
     st.subheader('오늘 발송 기록', anchor=False)
