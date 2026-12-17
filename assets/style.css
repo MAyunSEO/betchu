@@ -90,3 +90,6 @@
   .st-key-farmer li,
   .st-key-farmer label p { font-size: 1.15rem !important; }
 }
+
+/* 브랜드 줄 배추 표시: 글자와 같은 높이, 가운데 정렬 */
+.st-key-brandbar p { display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; }

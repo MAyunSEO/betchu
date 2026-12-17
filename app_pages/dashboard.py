@@ -31,11 +31,11 @@ with left:
     view = rank if where == '전체' else rank[rank['지역'] == where]
     if query.strip():
         view = view[view['판매처'].str.contains(query.strip(), regex=False)]
-    view = view.assign(등급=view['등급'].map(lambda g: [g]), 상세='보기').reset_index(drop=True)
+    view = view.assign(등급=view['등급'].map(lambda g: [g]), 상세=':material/arrow_forward: 보기').reset_index(drop=True)
     st.dataframe(
         view.drop(columns=['id', '지역']), hide_index=True, key='rank_table',
         column_config={
-            '순위': st.column_config.NumberColumn(width=50),
+            '순위': st.column_config.NumberColumn(width=50, pinned=True),
             '판매처': st.column_config.TextColumn('판매처', pinned=True),
             '등급': st.column_config.MultiselectColumn('등급', options=GRADES, color=GRADE_COLORS),
             '불일치': st.column_config.TextColumn('사실 불일치', help='물량·수확 시기·농장 주소·표시 문구 중 맞지 않는 수'),
@@ -43,9 +43,9 @@ with left:
             '출처': st.column_config.TextColumn('판매량 출처'),
             '필지상한': st.column_config.TextColumn('필지 상한', help='신고 필지 면적 × ha당 최대 4,500상자 + 확인된 외부 매입'),
             '다음조치': st.column_config.TextColumn('다음 조치'),
-            '상세': st.column_config.ButtonColumn('상세', key='rank_click', type='tertiary'),
+            '상세': st.column_config.ButtonColumn('상세', key='rank_click', type='secondary', pinned=True),
         },
-        column_order=['순위', '판매처', '등급', '불일치', '판매량', '출처', '필지상한', '채널', '다음조치', '상세'],
+        column_order=['순위', '상세', '판매처', '등급', '불일치', '판매량', '출처', '필지상한', '채널', '다음조치'],
         alt='판매처 점검 순위: 판매 기록이 필지 상한을 넘거나 사실이 맞지 않는 판매처가 위에 옴',
     )
     click = st.session_state.get('rank_click')

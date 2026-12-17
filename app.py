@@ -34,7 +34,7 @@ is_staff_page = page.url_path in {p.url_path for p in staff_pages}
 
 # 모든 화면 맨 위 브랜드 줄
 with st.container(key='brandbar', horizontal=True, vertical_alignment='center'):
-    st.markdown(('' if HAS_LOGO else '**BET CHU**　')
+    st.markdown(('' if HAS_LOGO else '**BET CHU** 🥬　')
                 + (':gray[해남 배추 원산지 점검 지원]' if is_staff_page else ':gray[해남 배추 농가 판매 확인]'),
                 width='content')
     st.space('stretch')
